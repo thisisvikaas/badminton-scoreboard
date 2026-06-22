@@ -41,16 +41,6 @@ in `drizzle/`.
    preview.
 3. Set encrypted Vercel env var `SCORE_ADMIN_PIN`.
 4. Run `npm run db:migrate` with production `DATABASE_URL`.
-5. Deploy with Vercel and attach `badminton.vikaspareek.com`.
-6. Add the Vercel-provided DNS record for `badminton.vikaspareek.com` at the
-   domain registrar.
+5. Deploy with Vercel and use the generated `vercel.app` production domain.
 
-## Data Migration
-
-If the old ChatGPT-hosted scoreboard data can be exported, load those players
-and matches into Neon before launch. If that backend remains blocked by
-workspace authentication, seed the known June 22 results once:
-
-```bash
-DATABASE_URL="postgresql://..." npm run db:seed-known
-```
+This launch starts with an empty database.
