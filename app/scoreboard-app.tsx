@@ -5,10 +5,14 @@
 import {
   CalendarDays,
   Download,
+  Eye,
   Image as ImageIcon,
+  LockKeyhole,
+  MessageSquareText,
   Pencil,
   PlusCircle,
   RefreshCw,
+  Send,
   Share2,
   Trash2,
   Trophy,
@@ -23,6 +27,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import { parseImportText, type ImportMatchInput } from "@/lib/import-results";
 import type {
   EnrichedMatch,
   LeaderboardResult,
@@ -74,6 +79,10 @@ export function ScoreboardApp() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [status, setStatus] = useState<string>("");
+  const [adminPin, setAdminPin] = useState("");
+  const [importDate, setImportDate] = useState(todayIso());
+  const [importText, setImportText] = useState("");
+  const [importPreview, setImportPreview] = useState<ImportMatchInput[]>([]);
   const [shareFormat, setShareFormat] = useState<ShareFormat>("story");
   const [sharePreviewUrl, setSharePreviewUrl] = useState<string>("");
 
@@ -126,6 +135,10 @@ export function ScoreboardApp() {
     setStatus("");
 
     try {
+      if (!adminPin.trim()) {
+        throw new Error("Enter admin PIN.");
+      }
+
       const names = [
         form.teamAPlayer1,
         form.teamAPlayer2,
@@ -142,12 +155,13 @@ export function ScoreboardApp() {
         names.map((name) =>
           apiFetch<{ player: PlayerRecord }>("/api/players", {
             method: "POST",
-            body: JSON.stringify({ name }),
+            body: JSON.stringify({ name, adminPin }),
           })
         )
       );
       const playerIds = savedPlayers.map(({ player }) => player.id);
       const body = JSON.stringify({
+        adminPin,
         playedOn: form.playedOn,
         teamAPlayerIds: [playerIds[0], playerIds[1]],
         teamBPlayerIds: [playerIds[2], playerIds[3]],
@@ -198,13 +212,21 @@ export function ScoreboardApp() {
   }
 
   async function deleteMatch(matchId: number) {
+    if (!adminPin.trim()) {
+      setStatus("Enter admin PIN.");
+      return;
+    }
+
     if (!window.confirm("Delete this match?")) {
       return;
     }
 
     setStatus("");
     try {
-      await apiFetch(`/api/matches/${matchId}`, { method: "DELETE" });
+      await apiFetch(`/api/matches/${matchId}`, {
+        method: "DELETE",
+        body: JSON.stringify({ adminPin }),
+      });
       setStatus("Match deleted.");
       if (editingMatchId === matchId) {
         cancelEdit();
@@ -219,6 +241,55 @@ export function ScoreboardApp() {
     setEditingMatchId(null);
     setForm(emptyForm());
     setStatus("");
+  }
+
+  function updateImportText(value: string) {
+    setImportText(value);
+    setImportPreview([]);
+  }
+
+  function previewImport() {
+    try {
+      const parsed = parseImportText(importText, importDate);
+      setImportPreview(parsed);
+      setStatus(`Preview ready: ${parsed.length} match${parsed.length === 1 ? "" : "es"}.`);
+    } catch (error) {
+      setImportPreview([]);
+      setStatus(error instanceof Error ? error.message : "Unable to parse scores.");
+    }
+  }
+
+  async function submitImport(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setIsSaving(true);
+    setStatus("");
+
+    try {
+      if (!adminPin.trim()) {
+        throw new Error("Enter admin PIN.");
+      }
+
+      const parsed = importPreview.length ? importPreview : parseImportText(importText, importDate);
+      await apiFetch<{ imported: unknown[] }>("/api/import-results", {
+        method: "POST",
+        body: JSON.stringify({
+          adminPin,
+          playedOn: importDate,
+          matches: parsed,
+        }),
+      });
+
+      setStatus(`Imported ${parsed.length} match${parsed.length === 1 ? "" : "es"}.`);
+      setImportText("");
+      setImportPreview([]);
+      setForm((current) => ({ ...current, playedOn: importDate }));
+      setAnchorDate(importDate);
+      await loadData({ clearStatus: false });
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Unable to import scores.");
+    } finally {
+      setIsSaving(false);
+    }
   }
 
   async function handleShare() {
@@ -299,87 +370,114 @@ export function ScoreboardApp() {
         </header>
 
         <section className="grid gap-4 lg:grid-cols-[minmax(320px,0.9fr)_minmax(0,1.5fr)]">
-          <form className="tool-panel" onSubmit={(event) => void submitMatch(event)}>
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h2 className="panel-title">
-                  {editingMatchId ? "Edit match" : "Add match"}
-                </h2>
-                <p className="panel-subtitle">{form.playedOn}</p>
+          <div className="flex flex-col gap-4">
+            <QuickImportPanel
+              adminPin={adminPin}
+              importDate={importDate}
+              importText={importText}
+              preview={importPreview}
+              isSaving={isSaving}
+              onAdminPin={setAdminPin}
+              onDate={setImportDate}
+              onText={updateImportText}
+              onPreview={previewImport}
+              onSubmit={(event) => void submitImport(event)}
+            />
+
+            <form className="tool-panel" onSubmit={(event) => void submitMatch(event)}>
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="panel-title">
+                    {editingMatchId ? "Edit match" : "Add match"}
+                  </h2>
+                  <p className="panel-subtitle">{form.playedOn}</p>
+                </div>
+                {editingMatchId ? (
+                  <button
+                    className="icon-button"
+                    type="button"
+                    onClick={cancelEdit}
+                    title="Cancel edit"
+                    aria-label="Cancel edit"
+                  >
+                    <X size={18} aria-hidden="true" />
+                  </button>
+                ) : null}
               </div>
-              {editingMatchId ? (
-                <button
-                  className="icon-button"
-                  type="button"
-                  onClick={cancelEdit}
-                  title="Cancel edit"
-                  aria-label="Cancel edit"
-                >
-                  <X size={18} aria-hidden="true" />
-                </button>
-              ) : null}
-            </div>
 
-            <label className="field-label">
-              Date
-              <input
-                className="field-input"
-                type="date"
-                value={form.playedOn}
-                onChange={(event) =>
-                  setForm((current) => ({ ...current, playedOn: event.target.value }))
-                }
-                required
-              />
-            </label>
+              <label className="field-label">
+                Admin PIN
+                <input
+                  className="field-input"
+                  type="password"
+                  value={adminPin}
+                  onChange={(event) => setAdminPin(event.target.value)}
+                  autoComplete="current-password"
+                  required
+                />
+              </label>
 
-            <div className="score-grid">
-              <TeamInputs
-                label="Team A"
-                tone="green"
-                playerOne={form.teamAPlayer1}
-                playerTwo={form.teamAPlayer2}
-                score={form.teamAScore}
-                onPlayerOne={(value) =>
-                  setForm((current) => ({ ...current, teamAPlayer1: value }))
-                }
-                onPlayerTwo={(value) =>
-                  setForm((current) => ({ ...current, teamAPlayer2: value }))
-                }
-                onScore={(value) =>
-                  setForm((current) => ({ ...current, teamAScore: value }))
-                }
-              />
-              <TeamInputs
-                label="Team B"
-                tone="orange"
-                playerOne={form.teamBPlayer1}
-                playerTwo={form.teamBPlayer2}
-                score={form.teamBScore}
-                onPlayerOne={(value) =>
-                  setForm((current) => ({ ...current, teamBPlayer1: value }))
-                }
-                onPlayerTwo={(value) =>
-                  setForm((current) => ({ ...current, teamBPlayer2: value }))
-                }
-                onScore={(value) =>
-                  setForm((current) => ({ ...current, teamBScore: value }))
-                }
-              />
-            </div>
-            <datalist id="player-names">
-              {playerNames.map((name) => (
-                <option key={name} value={name} />
-              ))}
-            </datalist>
+              <label className="field-label">
+                Date
+                <input
+                  className="field-input"
+                  type="date"
+                  value={form.playedOn}
+                  onChange={(event) =>
+                    setForm((current) => ({ ...current, playedOn: event.target.value }))
+                  }
+                  required
+                />
+              </label>
 
-            <button className="primary-button" type="submit" disabled={isSaving}>
-              {editingMatchId ? <Pencil size={18} /> : <PlusCircle size={18} />}
-              {isSaving ? "Saving" : editingMatchId ? "Update match" : "Save match"}
-            </button>
+              <div className="score-grid">
+                <TeamInputs
+                  label="Team A"
+                  tone="green"
+                  playerOne={form.teamAPlayer1}
+                  playerTwo={form.teamAPlayer2}
+                  score={form.teamAScore}
+                  onPlayerOne={(value) =>
+                    setForm((current) => ({ ...current, teamAPlayer1: value }))
+                  }
+                  onPlayerTwo={(value) =>
+                    setForm((current) => ({ ...current, teamAPlayer2: value }))
+                  }
+                  onScore={(value) =>
+                    setForm((current) => ({ ...current, teamAScore: value }))
+                  }
+                />
+                <TeamInputs
+                  label="Team B"
+                  tone="orange"
+                  playerOne={form.teamBPlayer1}
+                  playerTwo={form.teamBPlayer2}
+                  score={form.teamBScore}
+                  onPlayerOne={(value) =>
+                    setForm((current) => ({ ...current, teamBPlayer1: value }))
+                  }
+                  onPlayerTwo={(value) =>
+                    setForm((current) => ({ ...current, teamBPlayer2: value }))
+                  }
+                  onScore={(value) =>
+                    setForm((current) => ({ ...current, teamBScore: value }))
+                  }
+                />
+              </div>
+              <datalist id="player-names">
+                {playerNames.map((name) => (
+                  <option key={name} value={name} />
+                ))}
+              </datalist>
+
+              <button className="primary-button" type="submit" disabled={isSaving}>
+                {editingMatchId ? <Pencil size={18} /> : <PlusCircle size={18} />}
+                {isSaving ? "Saving" : editingMatchId ? "Update match" : "Save match"}
+              </button>
+            </form>
 
             {status ? <p className="status-line">{status}</p> : null}
-          </form>
+          </div>
 
           <div className="flex flex-col gap-4">
             <PeriodTabs period={period} onChange={setPeriod} />
@@ -419,6 +517,126 @@ export function ScoreboardApp() {
         </section>
       </div>
     </main>
+  );
+}
+
+function QuickImportPanel({
+  adminPin,
+  importDate,
+  importText,
+  preview,
+  isSaving,
+  onAdminPin,
+  onDate,
+  onText,
+  onPreview,
+  onSubmit,
+}: {
+  adminPin: string;
+  importDate: string;
+  importText: string;
+  preview: ImportMatchInput[];
+  isSaving: boolean;
+  onAdminPin: (value: string) => void;
+  onDate: (value: string) => void;
+  onText: (value: string) => void;
+  onPreview: () => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+}) {
+  return (
+    <form className="tool-panel" onSubmit={onSubmit}>
+      <div className="panel-heading">
+        <span className="panel-icon">
+          <MessageSquareText size={19} aria-hidden="true" />
+        </span>
+        <div>
+          <h2 className="panel-title">Update Scores</h2>
+          <p className="panel-subtitle">{preview.length ? `${preview.length} ready` : importDate}</p>
+        </div>
+      </div>
+
+      <div className="quick-fields">
+        <label className="field-label">
+          Date
+          <input
+            className="field-input"
+            type="date"
+            value={importDate}
+            onChange={(event) => onDate(event.target.value)}
+            required
+          />
+        </label>
+        <label className="field-label">
+          Admin PIN
+          <span className="pin-input-wrap">
+            <LockKeyhole size={17} aria-hidden="true" />
+            <input
+              className="pin-input"
+              type="password"
+              value={adminPin}
+              onChange={(event) => onAdminPin(event.target.value)}
+              autoComplete="current-password"
+              required
+            />
+          </span>
+        </label>
+      </div>
+
+      <label className="field-label">
+        Scores
+        <textarea
+          className="score-textarea"
+          value={importText}
+          onChange={(event) => onText(event.target.value)}
+          placeholder="Darsh and Hrithik vs Vikas and Lalit. Vikas and Lalit won 3 games 21-17. Darsh and Hrithik won 2 games 21-17."
+          rows={5}
+          required
+        />
+      </label>
+
+      {preview.length ? <ImportPreview matches={preview} /> : null}
+
+      <div className="button-row">
+        <button
+          className="secondary-button"
+          type="button"
+          onClick={onPreview}
+          disabled={!importText.trim() || isSaving}
+        >
+          <Eye size={18} aria-hidden="true" />
+          Preview
+        </button>
+        <button
+          className="primary-button"
+          type="submit"
+          disabled={!importText.trim() || isSaving}
+        >
+          <Send size={18} aria-hidden="true" />
+          {isSaving ? "Saving" : "Import"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function ImportPreview({ matches }: { matches: ImportMatchInput[] }) {
+  return (
+    <div className="import-preview">
+      {matches.slice(0, 6).map((match, index) => {
+        const teamAWon = match.winner === "A";
+        return (
+          <div key={`${match.playedOn}-${index}`} className="preview-row">
+            <span>{index + 1}</span>
+            <strong>{teamAWon ? match.teamA.join(" + ") : match.teamB.join(" + ")}</strong>
+            <em>
+              {teamAWon ? match.teamAScore : match.teamBScore}-
+              {teamAWon ? match.teamBScore : match.teamAScore}
+            </em>
+          </div>
+        );
+      })}
+      {matches.length > 6 ? <p className="preview-more">+{matches.length - 6} more</p> : null}
+    </div>
   );
 }
 
@@ -697,6 +915,9 @@ function SharePanel({
   onFormat: (format: ShareFormat) => void;
   onShare: () => void;
 }) {
+  const canUseNativeShare =
+    typeof navigator !== "undefined" && typeof navigator.share === "function";
+
   return (
     <section className="tool-panel">
       <div className="panel-heading">
@@ -734,7 +955,7 @@ function SharePanel({
         onClick={onShare}
         disabled={!leaderboard}
       >
-        {typeof navigator !== "undefined" && navigator.canShare ? (
+        {canUseNativeShare ? (
           <Share2 size={18} />
         ) : (
           <Download size={18} />

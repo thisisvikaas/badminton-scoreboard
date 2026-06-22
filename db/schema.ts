@@ -1,26 +1,34 @@
 import { sql } from "drizzle-orm";
-import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import {
+  index,
+  integer,
+  pgTable,
+  serial,
+  text,
+  timestamp,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
 
-export const players = sqliteTable(
+export const players = pgTable(
   "players",
   {
-    id: integer("id").primaryKey({ autoIncrement: true }),
+    id: serial("id").primaryKey(),
     name: text("name").notNull(),
     normalizedName: text("normalized_name").notNull(),
     color: text("color").notNull(),
-    createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    createdAt: timestamp("created_at", { mode: "string" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
   },
-  (table) => ({
-    normalizedNameIdx: uniqueIndex("players_normalized_name_idx").on(
-      table.normalizedName
-    ),
-  })
+  (table) => [
+    uniqueIndex("players_normalized_name_idx").on(table.normalizedName),
+  ]
 );
 
-export const matches = sqliteTable(
+export const matches = pgTable(
   "matches",
   {
-    id: integer("id").primaryKey({ autoIncrement: true }),
+    id: serial("id").primaryKey(),
     playedOn: text("played_on").notNull(),
     teamAPlayer1Id: integer("team_a_player_1_id")
       .notNull()
@@ -37,13 +45,17 @@ export const matches = sqliteTable(
     teamAScore: integer("team_a_score").notNull(),
     teamBScore: integer("team_b_score").notNull(),
     winnerSide: text("winner_side", { enum: ["A", "B"] }).notNull(),
-    createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
-    updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    createdAt: timestamp("created_at", { mode: "string" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp("updated_at", { mode: "string" })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
   },
-  (table) => ({
-    playedOnIdx: index("matches_played_on_idx").on(table.playedOn),
-    winnerSideIdx: index("matches_winner_side_idx").on(table.winnerSide),
-  })
+  (table) => [
+    index("matches_played_on_idx").on(table.playedOn),
+    index("matches_winner_side_idx").on(table.winnerSide),
+  ]
 );
 
 export type PlayerRow = typeof players.$inferSelect;

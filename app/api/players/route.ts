@@ -1,10 +1,11 @@
 import { asc, eq } from "drizzle-orm";
 import { getReadyDb } from "@/db";
 import { players } from "@/db/schema";
+import { assertAdminPin, type AdminPinPayload } from "@/lib/admin-auth";
 import { HttpError, routeError } from "@/lib/http";
 import { colorForName, normalizeName } from "@/lib/scoreboard";
 
-type PlayerPayload = {
+type PlayerPayload = AdminPinPayload & {
   name?: string;
 };
 
@@ -21,6 +22,7 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const payload = (await request.json()) as PlayerPayload;
+    assertAdminPin(payload.adminPin);
     const name = cleanName(payload.name);
     const normalizedName = normalizeName(name);
     const db = await getReadyDb();

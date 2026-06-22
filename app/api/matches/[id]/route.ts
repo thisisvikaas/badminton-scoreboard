@@ -1,6 +1,7 @@
 import { eq, inArray, sql } from "drizzle-orm";
 import { getReadyDb } from "@/db";
 import { matches, players } from "@/db/schema";
+import { assertAdminPin } from "@/lib/admin-auth";
 import { HttpError, parseMatchPayload, routeError } from "@/lib/http";
 
 type RouteContext = {
@@ -12,7 +13,9 @@ type RouteContext = {
 export async function PATCH(request: Request, context: RouteContext) {
   try {
     const matchId = await getMatchId(context);
-    const payload = parseMatchPayload(await request.json());
+    const body = await request.json();
+    assertAdminPin(body.adminPin);
+    const payload = parseMatchPayload(body);
     const db = await getReadyDb();
     await ensureMatchExists(db, matchId);
     await ensurePlayersExist(db, [
@@ -45,6 +48,8 @@ export async function PATCH(request: Request, context: RouteContext) {
 export async function DELETE(_request: Request, context: RouteContext) {
   try {
     const matchId = await getMatchId(context);
+    const body = await _request.json().catch(() => ({}));
+    assertAdminPin(body.adminPin);
     const db = await getReadyDb();
     await ensureMatchExists(db, matchId);
     await db.delete(matches).where(eq(matches.id, matchId));

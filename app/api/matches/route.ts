@@ -1,6 +1,7 @@
 import { desc, inArray } from "drizzle-orm";
 import { getReadyDb } from "@/db";
 import { matches, players } from "@/db/schema";
+import { assertAdminPin } from "@/lib/admin-auth";
 import { HttpError, parseMatchPayload, routeError } from "@/lib/http";
 
 export async function GET() {
@@ -20,7 +21,9 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const payload = parseMatchPayload(await request.json());
+    const body = await request.json();
+    assertAdminPin(body.adminPin);
+    const payload = parseMatchPayload(body);
     const db = await getReadyDb();
     await ensurePlayersExist(db, [
       ...payload.teamAPlayerIds,
