@@ -44,3 +44,30 @@ export function generateDoublesRotation(players: string[]): FixtureGame[] {
 
   return games;
 }
+
+export type FixtureDay = {
+  day: number;
+  games: FixtureGame[];
+};
+
+// A week of play: `days` days, each a full everyone-partners-everyone rotation
+// (5 games for 5 players). Variety across days comes from rotating — and, past
+// one full cycle of offsets, reversing — the player order before each day's
+// rotation, so oppositions and who-rests differ day to day while every pair
+// still partners exactly once on each day.
+export function generateWeeklyFixtures(
+  players: string[],
+  days = 6
+): FixtureDay[] {
+  const n = players.length;
+  const week: FixtureDay[] = [];
+  for (let d = 0; d < days; d++) {
+    const offset = n ? d % n : 0;
+    let order = [...players.slice(offset), ...players.slice(0, offset)];
+    if (n && Math.floor(d / n) % 2 === 1) {
+      order = order.reverse();
+    }
+    week.push({ day: d + 1, games: generateDoublesRotation(order) });
+  }
+  return week;
+}

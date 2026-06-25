@@ -27,7 +27,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import { generateDoublesRotation } from "@/lib/fixtures";
+import { generateWeeklyFixtures } from "@/lib/fixtures";
 import { parseImportText, type ImportMatchInput } from "@/lib/import-results";
 import type {
   EnrichedMatch,
@@ -546,7 +546,7 @@ export function ScoreboardApp() {
 }
 
 function FixturesView() {
-  const [games, setGames] = useState<ReturnType<typeof generateDoublesRotation>>([]);
+  const [week, setWeek] = useState<ReturnType<typeof generateWeeklyFixtures>>([]);
   const [weeklyBoard, setWeeklyBoard] = useState<LeaderboardResult | null>(null);
 
   useEffect(() => {
@@ -558,11 +558,11 @@ function FixturesView() {
         const roster =
           names.length >= 4 ? names : ["Vikas", "Darsh", "Lalit", "Ritik", "Kavish"];
         if (active) {
-          setGames(generateDoublesRotation(roster));
+          setWeek(generateWeeklyFixtures(roster));
         }
       } catch {
         if (active) {
-          setGames(generateDoublesRotation(["Vikas", "Darsh", "Lalit", "Ritik", "Kavish"]));
+          setWeek(generateWeeklyFixtures(["Vikas", "Darsh", "Lalit", "Ritik", "Kavish"]));
         }
       }
     })();
@@ -597,22 +597,31 @@ function FixturesView() {
           </span>
           <div>
             <h2 className="panel-title">Weekly fixtures</h2>
-            <p className="panel-subtitle">Everyone partners everyone - repeats weekly</p>
+            <p className="panel-subtitle">6 days · 5 matches a day · everyone partners everyone each day</p>
           </div>
         </div>
-        <div className="match-list">
-          {games.map((game, index) => (
-            <article key={index} className="match-row">
-              <div className="match-date">Game {index + 1}</div>
-              <div className="min-w-0 flex-1">
-                <strong>
-                  {game.teamA[0]} &amp; {game.teamA[1]}  vs  {game.teamB[0]} &amp; {game.teamB[1]}
-                </strong>
-                {game.resting.length ? (
-                  <p className="panel-subtitle">Rests: {game.resting.join(", ")}</p>
-                ) : null}
+        <div className="flex flex-col gap-5">
+          {week.map((day) => (
+            <div key={day.day}>
+              <h3 className="panel-title" style={{ marginBottom: 6 }}>
+                Day {day.day}
+              </h3>
+              <div className="match-list">
+                {day.games.map((game, index) => (
+                  <article key={index} className="match-row">
+                    <div className="match-date">Game {index + 1}</div>
+                    <div className="min-w-0 flex-1">
+                      <strong>
+                        {game.teamA[0]} &amp; {game.teamA[1]}  vs  {game.teamB[0]} &amp; {game.teamB[1]}
+                      </strong>
+                      {game.resting.length ? (
+                        <p className="panel-subtitle">Rests: {game.resting.join(", ")}</p>
+                      ) : null}
+                    </div>
+                  </article>
+                ))}
               </div>
-            </article>
+            </div>
           ))}
         </div>
       </section>
