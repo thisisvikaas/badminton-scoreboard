@@ -27,6 +27,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import { generateDoublesRotation } from "@/lib/fixtures";
 import { parseImportText, type ImportMatchInput } from "@/lib/import-results";
 import type {
   EnrichedMatch,
@@ -70,6 +71,7 @@ const emptyForm = (): FormState => ({
 });
 
 export function ScoreboardApp() {
+  const [view, setView] = useState<"standings" | "fixtures">("standings");
   const [period, setPeriod] = useState<Period>("weekly");
   const [anchorDate, setAnchorDate] = useState(todayIso());
   const [players, setPlayers] = useState<PlayerRecord[]>([]);
@@ -155,13 +157,13 @@ export function ScoreboardApp() {
         names.map((name) =>
           apiFetch<{ player: PlayerRecord }>("/api/players", {
             method: "POST",
-            body: JSON.stringify({ name, adminPin }),
+            body: JSON.stringify({ name, adminPin: adminPin.trim() }),
           })
         )
       );
       const playerIds = savedPlayers.map(({ player }) => player.id);
       const body = JSON.stringify({
-        adminPin,
+        adminPin: adminPin.trim(),
         playedOn: form.playedOn,
         teamAPlayerIds: [playerIds[0], playerIds[1]],
         teamBPlayerIds: [playerIds[2], playerIds[3]],
@@ -225,7 +227,7 @@ export function ScoreboardApp() {
     try {
       await apiFetch(`/api/matches/${matchId}`, {
         method: "DELETE",
-        body: JSON.stringify({ adminPin }),
+        body: JSON.stringify({ adminPin: adminPin.trim() }),
       });
       setStatus("Match deleted.");
       if (editingMatchId === matchId) {
@@ -273,7 +275,7 @@ export function ScoreboardApp() {
       await apiFetch<{ imported: unknown[] }>("/api/import-results", {
         method: "POST",
         body: JSON.stringify({
-          adminPin,
+          adminPin: adminPin.trim(),
           playedOn: importDate,
           matches: parsed,
         }),
@@ -369,6 +371,27 @@ export function ScoreboardApp() {
           </div>
         </header>
 
+        <nav className="period-tabs" aria-label="View">
+          <button
+            className={view === "standings" ? "period-tab active" : "period-tab"}
+            type="button"
+            onClick={() => setView("standings")}
+          >
+            Standings
+          </button>
+          <button
+            className={view === "fixtures" ? "period-tab active" : "period-tab"}
+            type="button"
+            onClick={() => setView("fixtures")}
+          >
+            Fixtures
+          </button>
+        </nav>
+
+        {view === "fixtures" ? (
+          <FixturesView />
+        ) : (
+        <>
         <section className="grid gap-4 lg:grid-cols-[minmax(320px,0.9fr)_minmax(0,1.5fr)]">
           <div className="flex flex-col gap-4">
             <QuickImportPanel
@@ -515,8 +538,110 @@ export function ScoreboardApp() {
             onShare={() => void handleShare()}
           />
         </section>
+        </>
+        )}
       </div>
     </main>
+  );
+}
+
+function FixturesView() {
+  const [games, setGames] = useState<ReturnType<typeof generateDoublesRotation>>([]);
+  const [weeklyBoard, setWeeklyBoard] = useState<LeaderboardResult | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const { players } = await apiFetch<{ players: PlayerRecord[] }>("/api/players");
+        const names = players.map((player) => player.name);
+        const roster =
+          names.length >= 4 ? names : ["Vikas", "Darsh", "Lalit", "Ritik", "Kavish"];
+        if (active) {
+          setGames(generateDoublesRotation(roster));
+        }
+      } catch {
+        if (active) {
+          setGames(generateDoublesRotation(["Vikas", "Darsh", "Lalit", "Ritik", "Kavish"]));
+        }
+      }
+    })();
+    void (async () => {
+      try {
+        const board = await apiFetch<LeaderboardResult>(
+          `/api/leaderboards?period=weekly&date=${todayIso()}`
+        );
+        if (active) {
+          setWeeklyBoard(board);
+        }
+      } catch {
+        if (active) {
+          setWeeklyBoard(null);
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const weeklyPlayers = weeklyBoard?.playerRankings ?? [];
+  const winner = weeklyPlayers[0] ?? null;
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(320px,0.9fr)]">
+      <section className="tool-panel">
+        <div className="panel-heading">
+          <span className="panel-icon">
+            <CalendarDays size={19} aria-hidden="true" />
+          </span>
+          <div>
+            <h2 className="panel-title">Weekly fixtures</h2>
+            <p className="panel-subtitle">Everyone partners everyone - repeats weekly</p>
+          </div>
+        </div>
+        <div className="match-list">
+          {games.map((game, index) => (
+            <article key={index} className="match-row">
+              <div className="match-date">Game {index + 1}</div>
+              <div className="min-w-0 flex-1">
+                <strong>
+                  {game.teamA[0]} &amp; {game.teamA[1]}  vs  {game.teamB[0]} &amp; {game.teamB[1]}
+                </strong>
+                {game.resting.length ? (
+                  <p className="panel-subtitle">Rests: {game.resting.join(", ")}</p>
+                ) : null}
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <div className="flex flex-col gap-4">
+        <section className="ranking-panel">
+          <div className="panel-heading">
+            <span className="panel-icon">
+              <Trophy size={19} aria-hidden="true" />
+            </span>
+            <h2 className="panel-title">This week&apos;s winner</h2>
+          </div>
+          <div className="ranking-list">
+            {winner ? (
+              <PlayerRow row={winner} />
+            ) : (
+              <p className="empty-state">No matches this week yet.</p>
+            )}
+          </div>
+        </section>
+        <RankingPanel
+          title="Weekly Standings"
+          icon={<Trophy size={19} aria-hidden="true" />}
+          emptyLabel="No matches this week yet."
+          rows={weeklyPlayers}
+          renderRow={(row) => <PlayerRow key={row.playerId} row={row} />}
+        />
+      </div>
+    </div>
   );
 }
 

@@ -26,6 +26,11 @@ describe("admin PIN validation", () => {
     assert.throws(() => assertAdminPin("000000"), /Invalid admin PIN/);
   });
 
+  it("accepts a PIN with surrounding whitespace", () => {
+    process.env.SCORE_ADMIN_PIN = "123456";
+    assert.doesNotThrow(() => assertAdminPin("  123456\n"));
+  });
+
   it("fails closed when the server PIN is not configured", () => {
     delete process.env.SCORE_ADMIN_PIN;
 

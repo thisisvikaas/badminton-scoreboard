@@ -12,7 +12,7 @@ export function assertAdminPin(value: unknown) {
     throw new HttpError(500, "Score admin PIN is not configured.");
   }
 
-  if (typeof value !== "string" || !isSafeEqual(value, configuredPin)) {
+  if (typeof value !== "string" || !isSafeEqual(value.trim(), configuredPin)) {
     throw new HttpError(401, "Invalid admin PIN.");
   }
 }
