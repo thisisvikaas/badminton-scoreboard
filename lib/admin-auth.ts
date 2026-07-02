@@ -6,7 +6,7 @@ export type AdminPinPayload = {
 };
 
 export function assertAdminPin(value: unknown) {
-  const configuredPin = process.env.SCORE_ADMIN_PIN;
+  const configuredPin = process.env.SCORE_ADMIN_PIN?.trim();
 
   if (!configuredPin) {
     throw new HttpError(500, "Score admin PIN is not configured.");

@@ -36,4 +36,9 @@ describe("admin PIN validation", () => {
 
     assert.throws(() => assertAdminPin("123456"), /not configured/);
   });
+
+  it("accepts a clean PIN even when the configured env value has trailing whitespace", () => {
+    process.env.SCORE_ADMIN_PIN = "123456\n";
+    assert.doesNotThrow(() => assertAdminPin("123456"));
+  });
 });
